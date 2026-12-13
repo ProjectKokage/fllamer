@@ -1,3 +1,20 @@
+## Unreleased
+
+- Android Vulkan build-output overlay version 8 (on the existing `v1.0.0` pin;
+  no Dart API or bridge ABI change) adds physical-device Vulkan 1.2 gating in
+  `ggml_vk_device_is_supported`, both enumeration loops of
+  `ggml_vk_instance_init`, and `ggml_vk_get_device`; zero-initializes
+  `VkPhysicalDeviceFeatures2`, `VkPhysicalDeviceVulkan11Features`, and
+  `VkPhysicalDeviceVulkan12Features` query structs; and disables
+  `device->buffer_device_address` (and `device->coopmat2`) when
+  `vkGetBufferDeviceAddress` is missing from the default dispatcher or
+  `vkGetDeviceProcAddr(device->device, "vkGetBufferDeviceAddress")`. This
+  avoids null-function-pointer `SIGSEGV` crashes in `ggml_vk_create_buffer` on
+  Android devices running a Vulkan 1.3 loader over a Vulkan 1.1 GPU driver or
+  an ICD that advertises `bufferDeviceAddress` without exporting
+  `vkGetBufferDeviceAddress`. Version 8 cross-compiles for `arm64-v8a` and
+  `x86_64` and has not run on a physical device.
+
 ## 0.4.0
 
 - ABI 46 adds `LlamaEngine.keepConversation()` and `forgetConversation()`

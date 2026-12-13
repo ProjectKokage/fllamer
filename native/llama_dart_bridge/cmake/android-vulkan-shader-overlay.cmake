@@ -60,7 +60,7 @@ function(fllamer_apply_android_vulkan_shader_overlay target overlay_shader_dir)
   file(SHA256 "${_overlay_vulkan}" _overlay_vulkan_sha256)
   if(
     NOT _overlay_vulkan_sha256 STREQUAL
-    "efd05b15b8340f42f07d8d586d4ebe3f3bcff09076c59d07c84a4908e009357d"
+    "1ea00c47d5a3427b241e4a50d3b8b5044c8294f79235e643b6299f472a8c20c6"
   )
     message(FATAL_ERROR "Android Vulkan native source overlay is not exact")
   endif()
@@ -164,6 +164,12 @@ function(fllamer_apply_android_vulkan_shader_overlay target overlay_shader_dir)
     [=[mul->src[0]->type == GGML_TYPE_Q4_K) {
             return false;]=]
     [=[src0_type == GGML_TYPE_Q5_K || src0_type == GGML_TYPE_Q6_K]=]
+    [=[device->physical_device.getProperties().apiVersion < VK_API_VERSION_1_2]=]
+    [=[vkdev.getProperties().apiVersion < VK_API_VERSION_1_2]=]
+    [=[vkGetDeviceProcAddr(device->device, "vkGetBufferDeviceAddress") == nullptr]=]
+    [=[VkPhysicalDeviceVulkan12Features vk12_features{};]=]
+    [=[devices[i].getProperties().deviceType != vk::PhysicalDeviceType::eCpu &&
+                    ggml_vk_device_is_supported(devices[i])]=]
   )
     string(
       FIND

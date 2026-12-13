@@ -268,6 +268,125 @@ void main() {
       );
     });
 
+    test('gates Vulkan 1.2 device support, zero-initializes feature queries, '
+        'and guards bufferDeviceAddress', () {
+      final source = vulkanFile.readAsStringSync();
+      final patched = patchPinnedAndroidGgmlVulkan(source);
+
+      final isSupportedStart = patched.indexOf(
+        'bool ggml_vk_device_is_supported(const vk::PhysicalDevice & vkdev) {',
+      );
+      final isSupportedEnd = patched.indexOf('\n}\n', isSupportedStart);
+      expect(isSupportedStart, greaterThanOrEqualTo(0));
+      expect(isSupportedEnd, greaterThan(isSupportedStart));
+      final isSupportedBody = patched.substring(
+        isSupportedStart,
+        isSupportedEnd,
+      );
+      final apiVersionCheckAt = isSupportedBody.indexOf(
+        'if (vkdev.getProperties().apiVersion < VK_API_VERSION_1_2) {\n'
+        '        return false;\n'
+        '    }',
+      );
+      final features2CallAt = isSupportedBody.indexOf(
+        'vkGetPhysicalDeviceFeatures2(vkdev, &device_features2);',
+      );
+      expect(apiVersionCheckAt, greaterThanOrEqualTo(0));
+      expect(features2CallAt, greaterThan(apiVersionCheckAt));
+      expect(
+        isSupportedBody,
+        contains('VkPhysicalDeviceFeatures2 device_features2{};'),
+      );
+      expect(
+        isSupportedBody,
+        contains('VkPhysicalDeviceVulkan11Features vk11_features{};'),
+      );
+
+      final instanceInitStart = patched.indexOf(
+        'void ggml_vk_instance_init() {',
+      );
+      final instanceInitEnd = patched.indexOf(
+        'void ggml_vk_init(ggml_backend_vk_context * ctx, size_t idx) {',
+        instanceInitStart,
+      );
+      expect(instanceInitStart, greaterThanOrEqualTo(0));
+      expect(instanceInitEnd, greaterThan(instanceInitStart));
+      final instanceInitBody = patched.substring(
+        instanceInitStart,
+        instanceInitEnd,
+      );
+      final primaryGuardAt = instanceInitBody.indexOf(
+        'if (!ggml_vk_device_is_supported(devices[i])) {\n'
+        '                continue;\n'
+        '            }',
+      );
+      final primaryProps2At = instanceInitBody.indexOf(
+        'devices[i].getProperties2(&new_props);',
+      );
+      expect(primaryGuardAt, greaterThanOrEqualTo(0));
+      expect(primaryProps2At, greaterThan(primaryGuardAt));
+      expect(
+        instanceInitBody,
+        contains(
+          'if (devices[i].getProperties().deviceType != '
+          'vk::PhysicalDeviceType::eCpu &&\n'
+          '                    ggml_vk_device_is_supported(devices[i])) {',
+        ),
+      );
+
+      final getDeviceStart = patched.indexOf(
+        'vk_device ggml_vk_get_device(size_t idx) {',
+      );
+      final getDeviceEnd = patched.indexOf(
+        '\n    return vk_instance.devices[idx];\n}',
+        getDeviceStart,
+      );
+      expect(getDeviceStart, greaterThanOrEqualTo(0));
+      expect(getDeviceEnd, greaterThan(getDeviceStart));
+      final getDeviceBody = patched.substring(getDeviceStart, getDeviceEnd);
+      final getDeviceApiGuardAt = getDeviceBody.indexOf(
+        'if (device->physical_device.getProperties().apiVersion < '
+        'VK_API_VERSION_1_2) {',
+      );
+      final enumExtAt = getDeviceBody.indexOf(
+        'device->physical_device.enumerateDeviceExtensionProperties();',
+      );
+      expect(getDeviceApiGuardAt, greaterThanOrEqualTo(0));
+      expect(enumExtAt, greaterThan(getDeviceApiGuardAt));
+      expect(
+        getDeviceBody,
+        contains(
+          'if (ggml_vk_default_dispatcher().vkGetBufferDeviceAddress == '
+          'nullptr) {\n'
+          '            vk12_features.bufferDeviceAddress = VK_FALSE;\n'
+          '        }',
+        ),
+      );
+      final createDeviceAt = getDeviceBody.indexOf(
+        'device->device = device->physical_device.createDevice('
+        'device_create_info);',
+      );
+      final procGuardAt = getDeviceBody.indexOf(
+        'if (device->buffer_device_address &&\n'
+        '            (ggml_vk_default_dispatcher().vkGetBufferDeviceAddress '
+        '== nullptr ||\n'
+        '             vkGetDeviceProcAddr(device->device, '
+        '"vkGetBufferDeviceAddress") == nullptr)) {\n'
+        '            device->buffer_device_address = false;\n'
+        '            device->coopmat2 = false;\n'
+        '        }',
+      );
+      expect(createDeviceAt, greaterThanOrEqualTo(0));
+      expect(procGuardAt, greaterThan(createDeviceAt));
+
+      expect(
+        RegExp(
+          r'VkPhysicalDevice(?:Features2|Vulkan1[12]Features)\s+\w+\s*;',
+        ).allMatches(patched),
+        isEmpty,
+      );
+    });
+
     test('normalizes native CRLF and rejects mutated or patched input', () {
       final source = vulkanFile.readAsStringSync();
       final patched = patchPinnedAndroidGgmlVulkan(source);

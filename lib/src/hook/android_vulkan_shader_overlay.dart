@@ -19,7 +19,7 @@ const patchedMulMmCompSha256 =
 const pinnedGgmlVulkanSha256 =
     '4270452ad63f3ead4a2deb39efcc38fece252657f74c864d4edb85a48683829b';
 const patchedGgmlVulkanSha256 =
-    'efd05b15b8340f42f07d8d586d4ebe3f3bcff09076c59d07c84a4908e009357d';
+    '1ea00c47d5a3427b241e4a50d3b8b5044c8294f79235e643b6299f472a8c20c6';
 
 const _pinnedQ4_1Dequantize4 =
     '''vec4 dequantize4(uint ib, uint iqs, uint a_offset) {
@@ -204,6 +204,203 @@ const _patchedQ5KQ6KSupportsOp =
                 }
                 if (op->op == GGML_OP_MUL_MAT_ID) {''';
 
+const _pinnedGetDeviceApiVersionGuard =
+    '''        device->physical_device = physical_devices[dev_num];
+        const std::vector<vk::ExtensionProperties> ext_props = device->physical_device.enumerateDeviceExtensionProperties();''';
+
+const _patchedGetDeviceApiVersionGuard =
+    '''        device->physical_device = physical_devices[dev_num];
+        if (device->physical_device.getProperties().apiVersion < VK_API_VERSION_1_2) {
+            std::cerr << "ggml_vulkan: device " << GGML_VK_NAME << idx << " does not support Vulkan 1.2." << std::endl;
+            throw std::runtime_error("Unsupported device");
+        }
+        const std::vector<vk::ExtensionProperties> ext_props = device->physical_device.enumerateDeviceExtensionProperties();''';
+
+const _pinnedGetDeviceFeaturesZeroInit =
+    '''        VkPhysicalDeviceFeatures2 device_features2;
+        device_features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        device_features2.pNext = nullptr;
+        device_features2.features = (VkPhysicalDeviceFeatures)device_features;
+
+        VkPhysicalDeviceVulkan11Features vk11_features;
+        vk11_features.pNext = nullptr;
+        vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+        device_features2.pNext = &vk11_features;
+
+        VkPhysicalDeviceVulkan12Features vk12_features;
+        vk12_features.pNext = nullptr;
+        vk12_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+        vk11_features.pNext = &vk12_features;''';
+
+const _patchedGetDeviceFeaturesZeroInit =
+    '''        VkPhysicalDeviceFeatures2 device_features2{};
+        device_features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        device_features2.pNext = nullptr;
+        device_features2.features = (VkPhysicalDeviceFeatures)device_features;
+
+        VkPhysicalDeviceVulkan11Features vk11_features{};
+        vk11_features.pNext = nullptr;
+        vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+        device_features2.pNext = &vk11_features;
+
+        VkPhysicalDeviceVulkan12Features vk12_features{};
+        vk12_features.pNext = nullptr;
+        vk12_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+        vk11_features.pNext = &vk12_features;''';
+
+const _pinnedBufferDeviceAddressDispatcherGuard =
+    '''        device->shader_int64 = device_features2.features.shaderInt64;
+        device->buffer_device_address = vk12_features.bufferDeviceAddress;
+        device->vulkan_memory_model = vk12_features.vulkanMemoryModel;''';
+
+const _patchedBufferDeviceAddressDispatcherGuard =
+    '''        if (ggml_vk_default_dispatcher().vkGetBufferDeviceAddress == nullptr) {
+            vk12_features.bufferDeviceAddress = VK_FALSE;
+        }
+        device->shader_int64 = device_features2.features.shaderInt64;
+        device->buffer_device_address = vk12_features.bufferDeviceAddress;
+        device->vulkan_memory_model = vk12_features.vulkanMemoryModel;''';
+
+const _pinnedBufferDeviceAddressDeviceProcGuard =
+    '''        device->device = device->physical_device.createDevice(device_create_info);
+
+        if (device->device_fault) {
+            device->pfn_vkGetDeviceFaultInfoEXT = (PFN_vkGetDeviceFaultInfoEXT)
+                vkGetDeviceProcAddr(device->device, "vkGetDeviceFaultInfoEXT");
+        }''';
+
+const _patchedBufferDeviceAddressDeviceProcGuard =
+    '''        device->device = device->physical_device.createDevice(device_create_info);
+
+        if (device->buffer_device_address &&
+            (ggml_vk_default_dispatcher().vkGetBufferDeviceAddress == nullptr ||
+             vkGetDeviceProcAddr(device->device, "vkGetBufferDeviceAddress") == nullptr)) {
+            device->buffer_device_address = false;
+            device->coopmat2 = false;
+        }
+
+        if (device->device_fault) {
+            device->pfn_vkGetDeviceFaultInfoEXT = (PFN_vkGetDeviceFaultInfoEXT)
+                vkGetDeviceProcAddr(device->device, "vkGetDeviceFaultInfoEXT");
+        }''';
+
+const _pinnedPrintGpuInfoFeaturesZeroInit =
+    '''    VkPhysicalDeviceFeatures2 device_features2;
+    device_features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    device_features2.pNext = nullptr;
+
+    VkPhysicalDeviceVulkan11Features vk11_features;
+    vk11_features.pNext = nullptr;
+    vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+    device_features2.pNext = &vk11_features;
+
+    VkPhysicalDeviceVulkan12Features vk12_features;
+    vk12_features.pNext = nullptr;
+    vk12_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+    vk11_features.pNext = &vk12_features;''';
+
+const _patchedPrintGpuInfoFeaturesZeroInit =
+    '''    VkPhysicalDeviceFeatures2 device_features2{};
+    device_features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    device_features2.pNext = nullptr;
+
+    VkPhysicalDeviceVulkan11Features vk11_features{};
+    vk11_features.pNext = nullptr;
+    vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+    device_features2.pNext = &vk11_features;
+
+    VkPhysicalDeviceVulkan12Features vk12_features{};
+    vk12_features.pNext = nullptr;
+    vk12_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+    vk11_features.pNext = &vk12_features;''';
+
+const _pinnedInstanceInitPrimaryDeviceSupportGuard =
+    '''        // Default to using all dedicated GPUs
+        for (size_t i = 0; i < devices.size(); i++) {
+            vk::PhysicalDeviceProperties2 new_props;
+            vk::PhysicalDeviceDriverProperties new_driver;
+            vk::PhysicalDeviceIDProperties new_id;
+            new_props.pNext = &new_driver;
+            new_driver.pNext = &new_id;
+            devices[i].getProperties2(&new_props);
+
+            if ((new_props.properties.deviceType == vk::PhysicalDeviceType::eDiscreteGpu || new_props.properties.deviceType == vk::PhysicalDeviceType::eIntegratedGpu) && ggml_vk_device_is_supported(devices[i])) {''';
+
+const _patchedInstanceInitPrimaryDeviceSupportGuard =
+    '''        // Default to using all dedicated GPUs
+        for (size_t i = 0; i < devices.size(); i++) {
+            if (!ggml_vk_device_is_supported(devices[i])) {
+                continue;
+            }
+
+            vk::PhysicalDeviceProperties2 new_props;
+            vk::PhysicalDeviceDriverProperties new_driver;
+            vk::PhysicalDeviceIDProperties new_id;
+            new_props.pNext = &new_driver;
+            new_driver.pNext = &new_id;
+            devices[i].getProperties2(&new_props);
+
+            if (new_props.properties.deviceType == vk::PhysicalDeviceType::eDiscreteGpu || new_props.properties.deviceType == vk::PhysicalDeviceType::eIntegratedGpu) {''';
+
+const _pinnedInstanceInitFallbackDeviceSupportGuard =
+    '''        // If no GPUs found, fall back to the first non-CPU device.
+        // If only CPU devices are available, return without devices.
+        if (vk_instance.device_indices.empty()) {
+            for (size_t i = 0; i < devices.size(); i++) {
+                if (devices[i].getProperties().deviceType != vk::PhysicalDeviceType::eCpu) {
+                    vk_instance.device_indices.push_back(i);
+                    break;
+                }
+            }
+        }''';
+
+const _patchedInstanceInitFallbackDeviceSupportGuard =
+    '''        // If no GPUs found, fall back to the first non-CPU device.
+        // If only CPU devices are available, return without devices.
+        if (vk_instance.device_indices.empty()) {
+            for (size_t i = 0; i < devices.size(); i++) {
+                if (devices[i].getProperties().deviceType != vk::PhysicalDeviceType::eCpu &&
+                    ggml_vk_device_is_supported(devices[i])) {
+                    vk_instance.device_indices.push_back(i);
+                    break;
+                }
+            }
+        }''';
+
+const _pinnedDeviceIsSupported =
+    '''bool ggml_vk_device_is_supported(const vk::PhysicalDevice & vkdev) {
+    VkPhysicalDeviceFeatures2 device_features2;
+    device_features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+
+    VkPhysicalDeviceVulkan11Features vk11_features;
+    vk11_features.pNext = nullptr;
+    vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+    device_features2.pNext = &vk11_features;
+
+    vkGetPhysicalDeviceFeatures2(vkdev, &device_features2);
+
+    return vk11_features.storageBuffer16BitAccess;
+}''';
+
+const _patchedDeviceIsSupported =
+    '''bool ggml_vk_device_is_supported(const vk::PhysicalDevice & vkdev) {
+    if (vkdev.getProperties().apiVersion < VK_API_VERSION_1_2) {
+        return false;
+    }
+
+    VkPhysicalDeviceFeatures2 device_features2{};
+    device_features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+
+    VkPhysicalDeviceVulkan11Features vk11_features{};
+    vk11_features.pNext = nullptr;
+    vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+    device_features2.pNext = &vk11_features;
+
+    vkGetPhysicalDeviceFeatures2(vkdev, &device_features2);
+
+    return vk11_features.storageBuffer16BitAccess;
+}''';
+
 final class AndroidVulkanShaderOverlayException implements Exception {
   const AndroidVulkanShaderOverlayException(this.message);
 
@@ -284,6 +481,36 @@ String patchPinnedAndroidGgmlVulkan(String source) => _patchPinnedShader(
     _ShaderReplacement(_pinnedQ4KMatVecDispatch, _patchedQ4KMatVecDispatch),
     _ShaderReplacement(_pinnedQ4KMulMatAddFusion, _patchedQ4KMulMatAddFusion),
     _ShaderReplacement(_pinnedQ5KQ6KSupportsOp, _patchedQ5KQ6KSupportsOp),
+    _ShaderReplacement(
+      _pinnedGetDeviceApiVersionGuard,
+      _patchedGetDeviceApiVersionGuard,
+    ),
+    _ShaderReplacement(
+      _pinnedGetDeviceFeaturesZeroInit,
+      _patchedGetDeviceFeaturesZeroInit,
+    ),
+    _ShaderReplacement(
+      _pinnedBufferDeviceAddressDispatcherGuard,
+      _patchedBufferDeviceAddressDispatcherGuard,
+      retainsPinnedSubstring: true,
+    ),
+    _ShaderReplacement(
+      _pinnedBufferDeviceAddressDeviceProcGuard,
+      _patchedBufferDeviceAddressDeviceProcGuard,
+    ),
+    _ShaderReplacement(
+      _pinnedPrintGpuInfoFeaturesZeroInit,
+      _patchedPrintGpuInfoFeaturesZeroInit,
+    ),
+    _ShaderReplacement(
+      _pinnedInstanceInitPrimaryDeviceSupportGuard,
+      _patchedInstanceInitPrimaryDeviceSupportGuard,
+    ),
+    _ShaderReplacement(
+      _pinnedInstanceInitFallbackDeviceSupportGuard,
+      _patchedInstanceInitFallbackDeviceSupportGuard,
+    ),
+    _ShaderReplacement(_pinnedDeviceIsSupported, _patchedDeviceIsSupported),
   ],
 );
 

@@ -35,15 +35,18 @@ access. The publish checkout must initialize the submodule before running
 `dart pub publish`.
 
 No package-local changes are carried inside `third_party/llama.cpp`. Opt-in
-Android Vulkan builds instead create a temporary version-7 build-output overlay.
+Android Vulkan builds instead create a temporary version-8 build-output overlay.
 Its pure transform normalizes CRLF to LF, accepts only recorded full-file hashes
 from this exact pin, and applies five q-payload-only shader replacements while
 preserving Q4_0/Q4_1 scale and min fields. The matrix shader `mul_mm.comp`
 gains byte views of the Q4_0, Q4_1 and Q8_0 blocks for those replacements,
 because the pinned shader declares only packed views. It also transforms exactly one
 `ggml-vulkan.cpp` source to install a Qualcomm-vendor plus
-Qualcomm-proprietary-driver K-quant correctness policy: restricted Q4_K routing
-and CPU scheduling fallback for Q5_K/Q6_K matrix operations. The pin
+Qualcomm-proprietary-driver K-quant correctness policy (restricted Q4_K routing
+and CPU scheduling fallback for Q5_K/Q6_K matrix operations), enforce physical-device
+Vulkan 1.2 gating across device selection and initialization, zero-initialize
+Vulkan 1.1/1.2 feature query structs, and disable `buffer_device_address` when
+`vkGetBufferDeviceAddress` is unavailable on the created `VkDevice`. The pin
 includes upstream commit `47f5a64ae12833b9092c6c47b54aa9f310c4f6f1` (#29766,
 2026-10-15), which publishes a Vulkan device into `vk_instance.devices` only
 after it is fully built; overlay version 5 carried a port of it for the
@@ -98,6 +101,24 @@ another device with 32-wide subgroups and 16x16x16 cooperative matrices when
 As before, the overlay does not guard `MUL_MAT_ID` for Q4_K weights; that
 route is the same at both pins. Version 7 has the same standing as version
 6.
+
+Overlay version 8 stays on the `v1.0.0` pin and leaves the three shader
+transforms and Qualcomm K-quant policy unchanged. It adds Android Vulkan
+device-initialization guards in `ggml-vulkan.cpp` for devices running a Vulkan
+1.3 Android loader over a Vulkan 1.1 GPU driver or an ICD that advertises
+`bufferDeviceAddress` without exporting `vkGetBufferDeviceAddress`:
+`ggml_vk_device_is_supported` rejects physical devices with
+`apiVersion < VK_API_VERSION_1_2` before querying features, `ggml_vk_instance_init`
+applies `ggml_vk_device_is_supported` in both its primary GPU loop and its
+non-CPU fallback loop, `ggml_vk_get_device` rejects physical devices below
+Vulkan 1.2 before Vulkan 1.1/1.2 queries, all `VkPhysicalDeviceFeatures2`,
+`VkPhysicalDeviceVulkan11Features`, and `VkPhysicalDeviceVulkan12Features`
+query structs are zero-initialized, and `device->buffer_device_address` (along
+with `device->coopmat2`) is disabled when
+`ggml_vk_default_dispatcher().vkGetBufferDeviceAddress` or
+`vkGetDeviceProcAddr(device->device, "vkGetBufferDeviceAddress")` is null.
+Version 8 cross-compiles for Android and has not run on a physical device
+([native builds](native_builds.md)).
 
 To sync upstream, fetch and inspect an explicit commit, check it out detached
 inside the submodule, and stage the updated gitlink:
