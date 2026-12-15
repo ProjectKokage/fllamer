@@ -137,7 +137,10 @@ creates a hash-gated build-output overlay, leaving the submodule untouched:
 five exact q-payload
 load replacements cover Q4_0, Q4_1, and Q8_0 while preserving Q4_0/Q4_1
 scale/min fields, and one exact `ggml-vulkan.cpp` transform installs the
-Qualcomm-specific K-quant fallback policy below. CMake replaces only the four
+Qualcomm-specific K-quant fallback policy below plus physical-device Vulkan 1.2
+gating, zero-initialized Vulkan 1.1/1.2 feature query structs, and a
+device-level `vkGetBufferDeviceAddress` proc guard before enabling
+`buffer_device_address`. CMake replaces only the four
 generated shader units that include those shader files and the one Vulkan
 source unit. Android Vulkan bridge metadata reports both
 `GGML_VULKAN_ANDROID_SAFE_QUANT=1` and
@@ -370,6 +373,22 @@ Current verification:
   (2026-09-04) the E2B projector decodes causally, so the request it expects
   to be rejected generates. The fixture-pinned TinyGemma3, audio, embedding,
   reranker, LoRA, MTP, EAGLE-3 and draft-model tests were not run.
+- On 2026-12-13 the overlay became version 8 on the same `v1.0.0` pin
+  ([upstream sync](upstream_sync.md)). The three shader source/output pairs are
+  unchanged; `ggml-vulkan.cpp` is now
+  `4270452ad63f3ead4a2deb39efcc38fece252657f74c864d4edb85a48683829b` /
+  `1ea00c47d5a3427b241e4a50d3b8b5044c8294f79235e643b6299f472a8c20c6`. Direct
+  offline CMake cross-compiles of the opt-in Vulkan bridge, using an overlay
+  prepared by `prepareAndroidVulkanShaderOverlay`, passed for `arm64-v8a` and
+  `x86_64` at Android API 28 from macOS 27.2.1 with CMake 4.5.1, NDK
+  `30.0.16248370`, bundled Vulkan-Headers 1.4.357.0, and that NDK's `glslc`
+  v2022.3. Both libraries have 16 KiB (`0x4000`) `LOAD` alignment, depend only
+  on `libm.so`, `libdl.so`, `libvulkan.so`, and `libc.so`, and embed both
+  safe-policy markers, the pinned commit, and the Vulkan 1.2 device guard. This
+  is compile and link evidence only: no Android physical device or emulator has
+  run version 8, and the Qualcomm K-quant policy has not been checked against a
+  CPU oracle since `b10217`. On the macOS arm64 host (Metal) the change passed
+  `ctest` (3/3) and `dart test` (223 tests, 15 optional-fixture skips).
 - Model-free Dart tests cover the Linux/Windows strict-default Vulkan policy,
   Android's explicit opt-in, bundled Vulkan-Hpp pin, selected-NDK `glslc`,
   CPU-only overrides, target-specific header-root propagation, desktop
